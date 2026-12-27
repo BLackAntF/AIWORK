@@ -82,6 +82,22 @@ class LLMService:
 
         return self._client
 
+    def _build_create_options(self, messages, stream=False):
+        """组装 chat.completions.create 参数；按需关闭思考模式。"""
+        options = {
+            'model': current_app.config['LLM_MODEL'],
+            'messages': messages,
+            'temperature': 0.7,
+            'max_tokens': current_app.config['LLM_MAX_TOKENS'],
+            'timeout': current_app.config['LLM_TIMEOUT_SECONDS'],
+        }
+        if stream:
+            options['stream'] = True
+        if current_app.config.get('LLM_DISABLE_THINKING'):
+            # 智谱与 DeepSeek 兼容同一请求结构；不支持该字段的供应商应保持 false
+            options['extra_body'] = {'thinking': {'type': 'disabled'}}
+        return options
+
     def _classify_question(self, question):
         category_scores = {}
         for category, keywords in self.CATEGORY_KEYWORDS.items():
@@ -235,11 +251,7 @@ class LLMService:
 
         try:
             response = client.chat.completions.create(
-                model=current_app.config['LLM_MODEL'],
-                messages=messages,
-                temperature=0.7,
-                max_tokens=1000,
-                timeout=current_app.config['LLM_TIMEOUT_SECONDS']
+                **self._build_create_options(messages)
             )
         except Exception as e:
             current_app.logger.error(f"LLM API调用失败: {str(e)}")
@@ -297,12 +309,7 @@ class LLMService:
 
         try:
             response = client.chat.completions.create(
-                model=current_app.config['LLM_MODEL'],
-                messages=messages,
-                temperature=0.7,
-                max_tokens=1000,
-                timeout=current_app.config['LLM_TIMEOUT_SECONDS'],
-                stream=True
+                **self._build_create_options(messages, stream=True)
             )
             for chunk in response:
                 delta = chunk.choices[0].delta.content if chunk.choices else None

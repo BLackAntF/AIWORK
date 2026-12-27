@@ -77,6 +77,13 @@ class Config:
     LLM_USE_MOCK = _str_to_bool(os.environ.get('LLM_USE_MOCK', 'true'))
     LLM_TIMEOUT_SECONDS = int(os.environ.get('LLM_TIMEOUT_SECONDS', 20))
     LLM_FALLBACK_TO_MOCK = _str_to_bool(os.environ.get('LLM_FALLBACK_TO_MOCK', 'true'))
+    # 回答输出上限：六段式结构化回答约需 1.5k~2.5k tokens，1000 会截断
+    LLM_MAX_TOKENS = int(os.environ.get('LLM_MAX_TOKENS', '4096'))
+    # 智谱 GLM-4.7+、DeepSeek Flash 等模型默认开启思考模式，
+    # 思维链会占用输出预算并增加耗时/限流概率；true 时通过 extra_body 关闭
+    LLM_DISABLE_THINKING = _str_to_bool(
+        os.environ.get('LLM_DISABLE_THINKING', 'false')
+    )
 
     # 关键接口进程内限流；多 worker 部署需使用共享限流存储
     KNOWLEDGE_ASK_RATE_LIMIT_PER_MINUTE = int(

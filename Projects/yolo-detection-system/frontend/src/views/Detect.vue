@@ -801,6 +801,7 @@ function handleAiConsult() {
 }
 
 function askAboutDisease(item) {
+  chatStore.setDetectionResult(detectionResult.value)
   chatStore.setDetectionContext({
     class_id: item.class_id,
     disease_name: item.disease_profile?.disease_name || item.class_name,
@@ -812,6 +813,7 @@ function askAboutDisease(item) {
 function askTreatmentPlan(item) {
   const diseaseName = item.disease_profile?.disease_name || item.class_name
   const confidence = (item.confidence * 100).toFixed(1)
+  chatStore.setDetectionResult(detectionResult.value)
   chatStore.setDetectionContext({
     class_id: item.class_id,
     disease_name: diseaseName,

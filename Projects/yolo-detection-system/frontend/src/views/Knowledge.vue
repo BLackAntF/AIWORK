@@ -131,6 +131,24 @@
           </div>
         </div>
 
+        <div v-if="referenceImageUrl" class="detection-reference glass-card">
+          <el-image
+            :src="referenceImageUrl"
+            :preview-src-list="[referenceImageUrl]"
+            fit="cover"
+            class="detection-ref-thumb"
+            hide-on-click-modal
+            alt="本次检测结果参考图"
+          />
+          <div class="detection-ref-info">
+            <div class="detection-ref-title">本次检测结果参考</div>
+            <div class="detection-ref-meta">{{ referenceDiseaseText }}</div>
+          </div>
+          <el-button link class="detection-ref-close" @click="clearDetectionContext">
+            <el-icon><Close /></el-icon>
+          </el-button>
+        </div>
+
         <div class="chat-input-area glass-card">
           <div v-if="detectionContext" class="detection-context-badge">
             <el-icon><Picture /></el-icon>
@@ -180,6 +198,7 @@ import {
 import { askQuestion, getChatHistory, getSessions, deleteSession } from '@/api/knowledge'
 import { getToken } from '@/utils/storage'
 import { renderMarkdown } from '@/utils/markdown'
+import { getFullUrl } from '@/utils/format'
 import { useChatStore } from '@/store/modules/chat'
 
 const faqQuestions = [
@@ -204,6 +223,25 @@ const currentSessionId = ref(null)
 const messages = ref([])
 const inputMessage = ref('')
 const detectionContext = ref(null)
+// 从检测页跳转时存入 store 的完整检测结果，仅用于展示参考图，不参与提问
+const referenceDetection = ref(null)
+
+const referenceImageUrl = computed(() => {
+  const image = referenceDetection.value?.result_image
+  return image ? getFullUrl(image) : ''
+})
+
+const referenceDiseaseText = computed(() => {
+  const detections = referenceDetection.value?.detections || []
+  const diseaseItems = detections.filter(item => item.class_name !== '健康叶片')
+  if (diseaseItems.length === 0) return '未检出病害'
+  return diseaseItems
+    .map(item => {
+      const name = item.disease_profile?.disease_name || item.class_name
+      return `${name} ${(item.confidence * 100).toFixed(1)}%`
+    })
+    .join('、')
+})
 
 let typewriterTimer = null
 
@@ -234,6 +272,7 @@ onMounted(() => {
       detection_context: chatStore.detectionContext
     }
   }
+  referenceDetection.value = chatStore.detectionResult
   loadSessions().then(() => {
     if (presetQuestion.value) {
       currentSessionId.value = null
@@ -300,6 +339,7 @@ async function switchSession(sessionId) {
 
 async function createNewSession() {
   stopTypewriter()
+  referenceDetection.value = null
   currentSessionId.value = null
   messages.value = []
   inputMessage.value = ''
@@ -573,6 +613,7 @@ function scrollToBottom() {
 
 function clearDetectionContext() {
   detectionContext.value = null
+  referenceDetection.value = null
   chatStore.clearContext()
   router.replace({ query: {} })
 }
@@ -1013,6 +1054,47 @@ function clearDetectionContext() {
 .chat-input-area {
   padding: 16px 20px;
   flex-shrink: 0;
+}
+
+.detection-reference {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 20px 12px;
+  padding: 10px 12px;
+  flex-shrink: 0;
+}
+
+.detection-ref-thumb {
+  width: 64px;
+  height: 64px;
+  border-radius: var(--radius-md);
+  cursor: zoom-in;
+  flex-shrink: 0;
+  background: var(--color-bg-secondary);
+}
+
+.detection-ref-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.detection-ref-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  margin-bottom: 4px;
+}
+
+.detection-ref-meta {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  line-height: 1.5;
+}
+
+.detection-ref-close {
+  flex-shrink: 0;
+  padding: 0;
 }
 
 .detection-context-badge {
