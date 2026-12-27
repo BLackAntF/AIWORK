@@ -14,6 +14,7 @@ from flask import Blueprint, request, current_app, Response
 from markupsafe import escape
 from werkzeug.datastructures import FileStorage
 from models import DetectionHistory, DiseaseProfile, ShareLink, db, iso_utc
+from services.disease_profile_service import disease_profile_service
 from utils.response import success, bad_request, not_found, forbidden, server_error, error
 from utils.file_utils import url_to_fs_path
 from utils.params import parse_pagination
@@ -326,6 +327,28 @@ def _image_data_uri(url_path: Optional[str]) -> Optional[str]:
     return f'data:{mime or "image/jpeg"};base64,{payload}'
 
 
+def _attach_disease_profiles(detections):
+    """为历史检测结果补充病害档案，与检测接口保持同一字段契约
+
+    Args:
+        detections: `detection_result['detections']` 列表，元素为检测字典
+    Returns:
+        原列表；每个元素补充 `disease_profile`（无档案时为 None）
+    """
+    cache = {}
+    for det in detections or []:
+        if not isinstance(det, dict):
+            continue
+        class_id = det.get('class_id')
+        if class_id is None:
+            det['disease_profile'] = None
+            continue
+        if class_id not in cache:
+            cache[class_id] = disease_profile_service.get_profile_for_llm(class_id)
+        det['disease_profile'] = cache[class_id]
+    return detections
+
+
 @history_bp.route('/<int:history_id>', methods=['GET'])
 @login_required
 def get_history_detail(current_user, history_id):
@@ -339,6 +362,9 @@ def get_history_detail(current_user, history_id):
         return not_found('记录不存在')
 
     data = item.to_dict(include_detail=True)
+    result = data.get('detection_result')
+    if isinstance(result, dict):
+        _attach_disease_profiles(result.get('detections'))
     if request.args.get('embed_image') == '1':
         # 小程序不允许加载 HTTP 图片，按需内嵌 base64
         data['original_image_base64'] = _image_data_uri(item.original_path)

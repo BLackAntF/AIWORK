@@ -529,7 +529,8 @@ H5 逐页验证通过：登录 admin/password123 后，10 个主页面 + 知识�
    - 历史、知识、病害档案三个详情页改为 `onLoad` 保存 ID 后加载；历史详情内“重新检测”和“检测反馈”随之恢复。
    - 真机证据：历史详情 `108/109`；误分类空类别校验 `112`；填写类别后反馈成功并经接口核对为样本 ID 17（`history_id=66`、`mark_type=misclassified`、`corrected_class=jian-kang-ye-pian`）；重新检测生成 16:33 新记录并打开详情 `114`。
    - 知识详情 `117`、相关知识跳转 `118`、AI 回答来源跳转 `125` 均正常。
-   - 档案详情通过运行时路由 `pages/archive/detail?id=9` 直达验证 `164`（标题“黄化曲叶病毒病”及防治内容正常）。说明：历史详情接口当前不内嵌 `disease_profile`，因此历史页的 `DiseaseCard` 入口未在本轮数据上复现；本次验证的是档案页路由参数本身。
+   - 档案详情通过运行时路由 `pages/archive/detail?id=9` 直达验证 `164`（标题“黄化曲叶病毒病”及防治内容正常）。
+   - 后续补齐：历史详情接口原本不返回 `disease_profile`，导致历史页档案卡片永不显示；已在 `GET /history/<id>` 中按 `class_id` 补充该字段（与检测接口同契约），真机验证档案卡片与“点击查看完整档案”跳转通过（证据 `178`、`181`，单测 `tests/test_history_profile.py`）。
 
 2. **错误密码提示已修复并真机通过**
    - 新增 `mobile/src/utils/authPolicy.js`，`/auth/login`、`/auth/register` 的业务 401 按普通认证失败展示后端 `message`，不再走 Token 过期跳转。
