@@ -198,6 +198,11 @@ import { detectImage } from '@/api/detect'
 import { getModelList } from '@/api/admin'
 import { getFullUrl } from '@/utils/format'
 import { showError } from '@/utils/error'
+import {
+	isPermissionDeniedError,
+	isUserCancelledError,
+	showPermissionModal
+} from '@/utils/permission'
 import LoadingOverlay from '@/components/LoadingOverlay.vue'
 import DiseaseCard from '@/components/DiseaseCard.vue'
 import AppIcon from '@/components/AppIcon.vue'
@@ -296,10 +301,24 @@ function chooseImage(sourceType) {
 			const tempPath = res.tempFilePaths[0]
 			compressImage(tempPath)
 		},
-		fail: () => {
-			uni.showToast({ title: '选择图片失败', icon: 'none' })
-		}
+		fail: (error) => handleChooseImageFail(error, sourceType)
 	})
+}
+
+async function handleChooseImageFail(error, sourceType) {
+	if (isUserCancelledError(error)) return
+	const sourceName = sourceType[0] === 'camera' ? '相机' : '相册'
+	if (isPermissionDeniedError(error)) {
+		const action = await showPermissionModal({
+			title: `${sourceName}权限未开启`,
+			content: `检测功能需要访问${sourceName}。请在系统设置中开启权限；也可点击“重试”再次授权。`,
+			cancelText: '重试'
+		})
+		if (action === 'retry') chooseImage(sourceType)
+		return
+	}
+	console.warn('[chooseImage:fail]', error)
+	uni.showToast({ title: '选择图片失败，请重试或更换图片', icon: 'none' })
 }
 
 function compressImage(src) {

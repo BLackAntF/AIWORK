@@ -64,6 +64,14 @@
 					</view>
 				</view>
 
+				<view v-if="locationDenied" class="location-permission-bar">
+					<text class="location-permission-text">定位权限被拒绝，当前显示默认城市天气。可重新定位，或前往系统设置开启权限。</text>
+					<view class="location-permission-actions">
+						<text class="location-action" @click="retryLocation">重新定位</text>
+						<text class="location-action" @click="openLocationSettings">去设置</text>
+					</view>
+				</view>
+
 				<view v-if="forecastDays.length" class="weather-daily">
 					<view v-for="day in forecastDays" :key="day.date" class="daily-item">
 						<text class="daily-date">{{ formatDay(day.date) }}</text>
@@ -175,6 +183,7 @@ import { useUserStore } from '@/store/user'
 import { getHistoryList, getHistoryStats } from '@/api/history'
 import { getWeather } from '@/api/weather'
 import { getFullUrl } from '@/utils/format'
+import { isPermissionDeniedError, openAppSettings } from '@/utils/permission'
 import EmptyState from '@/components/EmptyState.vue'
 import AppIcon from '@/components/AppIcon.vue'
 
@@ -187,6 +196,7 @@ const weather = ref(null)
 const weatherError = ref('')
 const weatherRequested = ref(false)
 const usingDefaultLocation = ref(false)
+const locationDenied = ref(false)
 
 const DEFAULT_LOCATION = { lat: 39.9042, lon: 116.4074 }
 
@@ -232,14 +242,16 @@ function resolveLocation() {
 			success: (res) => {
 				if (typeof res.latitude === 'number' && typeof res.longitude === 'number') {
 					usingDefaultLocation.value = false
+					locationDenied.value = false
 					resolve({ lat: res.latitude, lon: res.longitude })
 				} else {
 					usingDefaultLocation.value = true
 					resolve(DEFAULT_LOCATION)
 				}
 			},
-			fail: () => {
+			fail: (error) => {
 				usingDefaultLocation.value = true
+				locationDenied.value = isPermissionDeniedError(error)
 				resolve(DEFAULT_LOCATION)
 			}
 		})
@@ -262,6 +274,22 @@ async function loadWeather() {
 function retryWeather() {
 	weatherRequested.value = false
 	loadWeather()
+}
+
+async function retryLocation() {
+	locationDenied.value = false
+	weatherRequested.value = false
+	await loadWeather()
+	if (locationDenied.value) {
+		uni.showToast({ title: '定位权限未开启，请点“去设置”', icon: 'none' })
+	}
+}
+
+function openLocationSettings() {
+	const opened = openAppSettings()
+	if (!opened) {
+		uni.showToast({ title: '请在系统设置中开启定位权限', icon: 'none' })
+	}
 }
 
 const HEALTHY_NAMES = ['健康', '健康叶片', '健康叶子', '正常叶片', 'Healthy']
@@ -634,6 +662,32 @@ onShow(() => {
 .weather-location-text {
 	font-size: 20rpx;
 	color: var(--text-3);
+}
+
+.location-permission-bar {
+	padding-top: 16rpx;
+	border-top: 1rpx solid var(--border-light);
+	display: flex;
+	flex-direction: column;
+	gap: 12rpx;
+}
+
+.location-permission-text {
+	font-size: 23rpx;
+	line-height: 1.5;
+	color: #8A6D3B;
+}
+
+.location-permission-actions {
+	display: flex;
+	gap: 28rpx;
+}
+
+.location-action {
+	font-size: 25rpx;
+	font-weight: 600;
+	color: var(--brand);
+	padding: 4rpx 0;
 }
 
 .weather-daily {

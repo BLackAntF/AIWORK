@@ -46,15 +46,17 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
-import { onPullDownRefresh } from '@dcloudio/uni-app'
+import { ref, computed } from 'vue'
+import { onLoad, onPullDownRefresh } from '@dcloudio/uni-app'
 import { getDiseaseProfile } from '@/api/knowledge'
 import { showError } from '@/utils/error'
+import { resolveRouteId } from '@/utils/routeParams'
 import LoadingOverlay from '@/components/LoadingOverlay.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import AppIcon from '@/components/AppIcon.vue'
 
 const loading = ref(true)
+const diseaseId = ref('')
 const profile = ref(null)
 const expandedIndex = ref(0)
 
@@ -79,9 +81,7 @@ function toggleCollapse(idx) {
 }
 
 async function loadProfile() {
-	const pages = getCurrentPages()
-	const currentPage = pages[pages.length - 1]
-	const id = currentPage.options?.id
+	const id = diseaseId.value || resolveRouteId()
 
 	if (!id) {
 		loading.value = false
@@ -99,11 +99,12 @@ async function loadProfile() {
 	}
 }
 
-onPullDownRefresh(() => {
+onLoad((options) => {
+	diseaseId.value = resolveRouteId(options)
 	loadProfile()
 })
 
-onMounted(() => {
+onPullDownRefresh(() => {
 	loadProfile()
 })
 </script>

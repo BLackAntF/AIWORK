@@ -18,6 +18,11 @@
 				<text class="body-content">{{ detail.content }}</text>
 			</view>
 
+			<view v-if="detail.source" class="source-section">
+				<text class="section-title">知识来源</text>
+				<text class="source-text">{{ detail.source }}</text>
+			</view>
+
 			<view v-if="related.length > 0" class="related-section">
 				<text class="section-title">相关知识</text>
 				<view class="related-list">
@@ -39,15 +44,17 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
-import { onPullDownRefresh } from '@dcloudio/uni-app'
+import { ref } from 'vue'
+import { onLoad, onPullDownRefresh } from '@dcloudio/uni-app'
 import { getKnowledgeDetail, getRelatedKnowledge } from '@/api/knowledge'
 import { showError } from '@/utils/error'
+import { resolveRouteId } from '@/utils/routeParams'
 import LoadingOverlay from '@/components/LoadingOverlay.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import PageHeader from '@/components/PageHeader.vue'
 
 const loading = ref(true)
+const knowledgeId = ref('')
 const detail = ref(null)
 const related = ref([])
 
@@ -62,9 +69,7 @@ function goDetail(id) {
 }
 
 async function loadDetail() {
-	const pages = getCurrentPages()
-	const currentPage = pages[pages.length - 1]
-	const id = currentPage.options?.id
+	const id = knowledgeId.value || resolveRouteId()
 
 	if (!id) {
 		loading.value = false
@@ -83,11 +88,12 @@ async function loadDetail() {
 	}
 }
 
-onPullDownRefresh(() => {
+onLoad((options) => {
+	knowledgeId.value = resolveRouteId(options)
 	loadDetail()
 })
 
-onMounted(() => {
+onPullDownRefresh(() => {
 	loadDetail()
 })
 </script>
@@ -148,6 +154,19 @@ onMounted(() => {
 	font-size: 28rpx;
 	color: var(--text-1);
 	line-height: 1.8;
+}
+
+.source-section {
+	background: var(--bg-1);
+	padding: 24rpx 32rpx;
+	margin-top: 16rpx;
+}
+
+.source-text {
+	font-size: 24rpx;
+	color: var(--text-3);
+	line-height: 1.7;
+	word-break: break-all;
 }
 
 .related-section {

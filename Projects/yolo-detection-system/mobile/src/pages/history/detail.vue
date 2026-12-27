@@ -171,11 +171,12 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
-import { onPullDownRefresh } from '@dcloudio/uni-app'
+import { ref, computed } from 'vue'
+import { onLoad, onPullDownRefresh } from '@dcloudio/uni-app'
 import { getHistoryDetail, redetectHistory, submitSampleFeedback } from '@/api/history'
 import { getFullUrl } from '@/utils/format'
 import { showError } from '@/utils/error'
+import { resolveRouteId } from '@/utils/routeParams'
 import LoadingOverlay from '@/components/LoadingOverlay.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import PageHeader from '@/components/PageHeader.vue'
@@ -187,6 +188,7 @@ const chatStore = useChatStore()
 
 const loading = ref(true)
 const redetecting = ref(false)
+const recordId = ref('')
 const record = ref(null)
 const originalImageBroken = ref(false)
 const resultImageBroken = ref(false)
@@ -320,9 +322,7 @@ function previewImage(path) {
 }
 
 async function loadRecord() {
-	const pages = getCurrentPages()
-	const currentPage = pages[pages.length - 1]
-	const id = currentPage.options?.id
+	const id = recordId.value || resolveRouteId()
 
 	if (!id) {
 		loading.value = false
@@ -341,11 +341,12 @@ async function loadRecord() {
 	}
 }
 
-onPullDownRefresh(() => {
+onLoad((options) => {
+	recordId.value = resolveRouteId(options)
 	loadRecord()
 })
 
-onMounted(() => {
+onPullDownRefresh(() => {
 	loadRecord()
 })
 </script>

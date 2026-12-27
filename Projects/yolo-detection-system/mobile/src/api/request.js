@@ -4,6 +4,7 @@
  * 功能：Token 自动注入、401 自动跳登录、错误提示
  */
 import { handleTokenExpired } from '@/utils/error'
+import { isAuthEndpoint } from '@/utils/authPolicy'
 
 // API 基地址：H5 通过 vite 代理转发（相对路径 /api），App 端使用环境变量配置
 // #ifdef H5
@@ -39,6 +40,15 @@ function handleBusinessResponse(resData, resolve, reject, options) {
   // 成功码 code=0（注意：不是 200）
   if (resData.code === 0) {
     resolve(resData.data)
+    return
+  }
+  // 登录/注册失败的 401 是账号密码或校验错误，不是 Token 过期
+  if (resData.code === 401 && isAuthEndpoint(options.url)) {
+    const msg = resData.message || '用户名或密码错误'
+    if (!options.silent) {
+      uni.showToast({ title: msg, icon: 'none' })
+    }
+    reject(new Error(msg))
     return
   }
   // Token 失效
