@@ -127,7 +127,7 @@
 				<view class="image-stats">
 					<text class="stat-item">检测目标 {{ detectionResult.total_count }}</text>
 					<text class="stat-divider"></text>
-					<text class="stat-item">模型 v{{ detectionResult.model_version }}</text>
+					<text class="stat-item">模型 {{ detectionResult.model_version }}</text>
 				</view>
 			</view>
 
@@ -250,8 +250,11 @@ onMounted(async () => {
 })
 
 const resultImageUrl = computed(() => {
-	if (!detectionResult.value?.result_image) return ''
-	return getFullUrl(detectionResult.value.result_image)
+	const result = detectionResult.value
+	if (!result) return ''
+	if (result.result_image_base64) return result.result_image_base64
+	if (!result.result_image) return ''
+	return getFullUrl(result.result_image)
 })
 
 const lowConfidence = computed(() => {

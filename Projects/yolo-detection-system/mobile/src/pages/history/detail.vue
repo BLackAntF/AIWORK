@@ -9,8 +9,8 @@
 				<view class="image-card">
 					<text class="card-label">原图</text>
 					<image
-						v-if="getFullUrl(record.original_path) && !originalImageBroken"
-						:src="getFullUrl(record.original_path)"
+						v-if="(record.original_image_base64 || getFullUrl(record.original_path)) && !originalImageBroken"
+						:src="record.original_image_base64 || getFullUrl(record.original_path)"
 						mode="aspectFit"
 						class="detail-image"
 						@click="previewImage(record.original_path)"
@@ -24,8 +24,8 @@
 				<view class="image-card">
 					<text class="card-label">检测结果图</text>
 					<image
-						v-if="getFullUrl(record.result_path) && !resultImageBroken"
-						:src="getFullUrl(record.result_path)"
+						v-if="(record.result_image_base64 || getFullUrl(record.result_path)) && !resultImageBroken"
+						:src="record.result_image_base64 || getFullUrl(record.result_path)"
 						mode="aspectFit"
 						class="detail-image"
 						@click="previewImage(record.result_path)"

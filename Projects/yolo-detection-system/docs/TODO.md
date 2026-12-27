@@ -389,7 +389,16 @@ H5 逐页验证通过：登录 admin/password123 后，10 个主页面 + 知识�
 
 - **移动端 AI 问答缺失降级提示（静默降级）**：大模型返回 403 时 `mobile/src/pages/chat/index.vue` 未读取 `degraded` 字段，用户会把本地知识模板回答误认为在线模型结果，违反「降级必须明示、不得静默降级」约束。已补齐三条路径（SSE done、非流式回退、`NO_DELTA` 回退）的 `degraded` 透传与提示样式，H5 实测出现「当前为本地知识模板回答（大模型服务不可用或未配置 API Key）」。Web 端原本已有提示，本次仅补齐移动端。
 
-### 未覆盖项
+### 小程序端复验（2026-12-27 晚）
+
+- 已在 PC 微信与微信开发者工具模拟器中打开小程序：admin 登录成功，首页统计（48 次检测 / 46 患病 / 2 健康）与天气均来自真实后端，页面渲染正常。
+- 开发者工具自动化通道不可用：`miniprogram-automator` 能完成 WebSocket 握手，但 `mockWxMethod`、`reLaunch`、`currentPage` 全部超时；窗口级合成点击被 NW.js 与 PC 微信输入层忽略，无法程序化驱动 UI。
+- 替代验证：按小程序端真实请求契约（`mobile/src/api/*.js` 的路径、上传字段 `file` + `save_history`、响应字段）复验 18 项全部通过，含真实模型检测返回 `id`、`class_summary`、`detections[].class_name/confidence/bbox`、`model_version`。
+- 编译产物核查：`pages/detect/index.wxml` 含 `result-section` 与病害/置信度绑定；`app.json` 共 18 个页面、5 个 tabBar。
+- **发现风险**：开发者工具控制台告警 `<wx-image> 图片链接 <URL> 不支持 HTTP 协议`，小程序端检测图与原图使用 http 地址，真机及正式版将无法加载，需部署 https 或真机开发版开启「不校验合法域名」。
+- 仍未验证：真机/模拟器上的选图上传交互与结果页渲染。
+
+### 未覆盖项（补充）
 
 - 相机/相册真机、微信开发者工具与 App 打包真机未验证。
 - 真实 SMTP、实时天气、在线大模型仍未验收；当前大模型返回 `403 SUBSCRIPTION_ACCESS_REQUIRED`，系统按本地模板降级。

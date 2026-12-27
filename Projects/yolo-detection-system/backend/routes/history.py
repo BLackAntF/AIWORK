@@ -2,6 +2,7 @@ import base64
 import csv
 import io
 import json
+import mimetypes
 import os
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -293,6 +294,38 @@ def export_history(current_user):
     )
 
 
+def _image_data_uri(url_path: Optional[str]) -> Optional[str]:
+    """把静态目录内的图片转为 base64 data URI
+
+    微信小程序等客户端不允许加载 HTTP 图片，调用方可通过 embed_image=1
+    请求内嵌图片数据。
+
+    Args:
+        url_path: 静态资源 URL（如 /static/uploads/x.jpg）
+
+    Returns:
+        Optional[str]: data URI，路径非法或文件不存在时为 None
+    """
+    if not url_path:
+        return None
+    static_dir = os.path.realpath(os.path.join(current_app.root_path, 'static'))
+    fs_path = url_to_fs_path(url_path, static_dir)
+    if not fs_path:
+        return None
+    fs_path = os.path.realpath(fs_path)
+    try:
+        if os.path.commonpath([static_dir, fs_path]) != static_dir:
+            return None
+    except ValueError:
+        return None
+    if not os.path.isfile(fs_path):
+        return None
+    with open(fs_path, 'rb') as fp:
+        payload = base64.b64encode(fp.read()).decode('ascii')
+    mime, _ = mimetypes.guess_type(fs_path)
+    return f'data:{mime or "image/jpeg"};base64,{payload}'
+
+
 @history_bp.route('/<int:history_id>', methods=['GET'])
 @login_required
 def get_history_detail(current_user, history_id):
@@ -305,7 +338,12 @@ def get_history_detail(current_user, history_id):
     if not item:
         return not_found('记录不存在')
 
-    return success(data=item.to_dict(include_detail=True))
+    data = item.to_dict(include_detail=True)
+    if request.args.get('embed_image') == '1':
+        # 小程序不允许加载 HTTP 图片，按需内嵌 base64
+        data['original_image_base64'] = _image_data_uri(item.original_path)
+        data['result_image_base64'] = _image_data_uri(item.result_path)
+    return success(data=data)
 
 
 def _resolve_history_image(item: DetectionHistory) -> Optional[str]:

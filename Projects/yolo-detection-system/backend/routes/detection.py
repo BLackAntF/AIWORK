@@ -1,3 +1,5 @@
+import base64
+import mimetypes
 import os
 from typing import Optional
 
@@ -215,7 +217,30 @@ def _resolve_model_choice(raw_model_id, user):
     return db.session.get(ModelInfo, model_id)
 
 
-def _detect_one(file, user_id: int, save_history: bool, model_info=None) -> dict:
+def _build_result_image_data_uri(result_path: str) -> Optional[str]:
+    """把标注结果图转为 data URI
+
+    微信小程序等客户端不允许加载 HTTP 图片，调用方可通过 embed_image=1
+    请求内嵌 base64，由前端直接用 data URI 渲染。
+
+    Args:
+        result_path: 标注结果图绝对路径
+
+    Returns:
+        Optional[str]: data URI，读取失败时为 None
+    """
+    try:
+        with open(result_path, 'rb') as fp:
+            payload = base64.b64encode(fp.read()).decode('ascii')
+    except OSError:
+        current_app.logger.warning('结果图读取失败，无法内嵌: %s', result_path)
+        return None
+    mime, _ = mimetypes.guess_type(result_path)
+    return f'data:{mime or "image/jpeg"};base64,{payload}'
+
+
+def _detect_one(file, user_id: int, save_history: bool, model_info=None,
+                embed_image: bool = False) -> dict:
     """处理单张图片检测，单图失败不影响整体
 
     Args:
@@ -223,6 +248,7 @@ def _detect_one(file, user_id: int, save_history: bool, model_info=None) -> dict
         user_id: 用户 ID
         save_history: 是否保存历史记录
         model_info: 管理员指定的模型记录；None 表示使用当前激活模型
+        embed_image: 是否内嵌结果图 base64（小程序等不支持 HTTP 图片的客户端使用）
 
     Returns:
         dict: 单图检测结果，失败时含 success=False 与 error
@@ -275,6 +301,9 @@ def _detect_one(file, user_id: int, save_history: bool, model_info=None) -> dict
         result.update(_low_confidence_meta(
             user_id, history_id, original_image_url, detect_result['detections']
         ))
+        if embed_image and detect_result.get('result_path'):
+            result['result_image_base64'] = _build_result_image_data_uri(
+                detect_result['result_path'])
         return result
     except Exception as exc:  # noqa: BLE001 - 单图失败需降级为结果项而非中断批量
         current_app.logger.exception('图片检测失败: %s', original_name)
@@ -308,7 +337,9 @@ def detect_image(current_user):
         return bad_request(error_message)
 
     model_info = _resolve_model_choice(request.form.get('model_id'), current_user)
-    result = _detect_one(file, current_user.id, _should_save_history(), model_info)
+    embed_image = request.form.get('embed_image') == '1'
+    result = _detect_one(file, current_user.id, _should_save_history(), model_info,
+                         embed_image=embed_image)
     if not result['success']:
         return server_error(result['error'])
 

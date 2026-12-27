@@ -13,5 +13,9 @@ import { uploadFile } from './upload'
 export function detectImage(filePath, saveHistory = true, modelId = null) {
   const formData = { save_history: saveHistory }
   if (modelId) formData.model_id = modelId
+  // #ifdef MP
+  // 小程序不允许加载 HTTP 图片，改由后端内嵌 base64 结果图
+  formData.embed_image = '1'
+  // #endif
   return uploadFile('/detect/image', filePath, formData, 'file')
 }

@@ -15,7 +15,12 @@ export function getHistoryStats() {
 
 /** 获取检测历史详情 */
 export function getHistoryDetail(id) {
-  return request({ url: `/history/${id}` })
+  const data = {}
+  // #ifdef MP
+  // 小程序不允许加载 HTTP 图片，改由后端内嵌 base64
+  data.embed_image = '1'
+  // #endif
+  return request({ url: `/history/${id}`, data })
 }
 
 /** 基于历史原图重新检测并生成新记录 */
