@@ -116,7 +116,7 @@ def create_knowledge(current_user):
 def update_knowledge(current_user, kb_id):
     """编辑知识
 
-    Body: { title?, content?, category?, is_active?, tag_ids?, summary? }
+    Body: { title?, content?, category?, is_active?, tag_ids?, summary?, source? }
     """
     kb = Knowledge.query.get(kb_id)
     if not kb:
@@ -129,6 +129,7 @@ def update_knowledge(current_user, kb_id):
     is_active = data.get('is_active')
     tag_ids = data.get('tag_ids')
     summary = data.get('summary')
+    source = data.get('source')
 
     if content:
         content = sanitize_html(content)
@@ -138,6 +139,7 @@ def update_knowledge(current_user, kb_id):
         title=title,
         content=content,
         category=category,
+        source=source,
         summary=summary,
         tag_ids=tag_ids
     )

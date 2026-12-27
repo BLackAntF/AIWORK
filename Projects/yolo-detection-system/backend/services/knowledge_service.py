@@ -406,6 +406,7 @@ class KnowledgeService:
             'content': knowledge.content,
             'category': knowledge.category,
             'summary': knowledge.summary,
+            'source': knowledge.source,
             'views': knowledge.views,
             'tags': [t.to_dict() for t in knowledge.tags] if knowledge.tags else [],
             'created_at': iso_utc(knowledge.created_at)
