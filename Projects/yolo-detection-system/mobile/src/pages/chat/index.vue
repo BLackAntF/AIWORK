@@ -84,6 +84,9 @@
 
 			<view v-for="(msg, idx) in messages" :key="idx" :id="'msg-' + idx">
 				<ChatBubble :isSelf="msg.role === 'user'" :content="msg.content" :time="formatTime(msg.created_at)" />
+				<view v-if="msg.role === 'assistant' && msg.degraded" class="degraded-tip">
+					<text class="degraded-text">当前为本地知识模板回答（大模型服务不可用或未配置 API Key）</text>
+				</view>
 				<view v-if="msg.role === 'assistant' && msg.sources && msg.sources.length > 0" class="sources-block">
 					<text class="sources-label">参考来源</text>
 					<view
@@ -359,7 +362,8 @@ async function sendMessage() {
 				role: 'assistant',
 				content: '',
 				created_at: new Date().toISOString(),
-				sources: data.sources || []
+				sources: data.sources || [],
+				degraded: !!data.degraded
 			})
 			messages.value.push(assistantMsg)
 			isThinking.value = false
@@ -368,6 +372,7 @@ async function sendMessage() {
 		} else {
 			currentSessionId.value = result.session_id || currentSessionId.value
 			assistantMsg.sources = result.sources || assistantMsg.sources || []
+			assistantMsg.degraded = !!result.degraded
 		}
 
 		if (isNewSession) {
@@ -385,7 +390,8 @@ async function sendMessage() {
 					role: 'assistant',
 					content: '',
 					created_at: new Date().toISOString(),
-					sources: data.sources || []
+					sources: data.sources || [],
+					degraded: !!data.degraded
 				})
 				messages.value.push(assistantMsg)
 				await typeWriter(assistantMsg, data.answer)
@@ -756,6 +762,19 @@ onShow(() => {
 	border-radius: 50%;
 	background: var(--brand);
 	flex-shrink: 0;
+}
+
+.degraded-tip {
+	background: rgba(230, 162, 60, 0.12);
+	border-radius: 16rpx;
+	padding: 14rpx 20rpx;
+	margin: 0 0 16rpx 64rpx;
+}
+
+.degraded-text {
+	font-size: 24rpx;
+	line-height: 1.5;
+	color: #b8860b;
 }
 
 .sources-block {
