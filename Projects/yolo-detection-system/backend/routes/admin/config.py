@@ -68,6 +68,8 @@ def upload_model(current_user):
         return bad_request('模型名称不能为空')
     if not file:
         return bad_request('请上传模型文件')
+    if not file.filename.lower().endswith('.pt'):
+        return bad_request('仅支持 .pt 模型权重文件')
 
     try:
         upload_dir = os.path.join(current_app.config['UPLOAD_FOLDER'], 'models')

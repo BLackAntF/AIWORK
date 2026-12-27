@@ -225,7 +225,8 @@ def import_knowledge(current_user):
         if filename.endswith('.csv'):
             import csv
             import io
-            file_content = file.read().decode('utf-8')
+            # utf-8-sig 兼容 Excel 导出的 BOM 头，否则首列表头会带 \ufeff 导致取不到字段
+            file_content = file.read().decode('utf-8-sig')
             reader = csv.DictReader(io.StringIO(file_content))
             for row in reader:
                 title = row.get('title', '').strip()
@@ -239,7 +240,7 @@ def import_knowledge(current_user):
                     })
         elif filename.endswith('.json'):
             import json
-            file_content = file.read().decode('utf-8')
+            file_content = file.read().decode('utf-8-sig')
             items = json.loads(file_content)
             for item in items:
                 title = item.get('title', '').strip()
@@ -257,10 +258,25 @@ def import_knowledge(current_user):
         if not content:
             return bad_request('未找到有效数据')
 
-        for item in content:
-            knowledge_service.add_knowledge(**item)
+        success_count = 0
+        errors = []
+        for index, item in enumerate(content, start=1):
+            try:
+                knowledge_service.add_knowledge(**item)
+                success_count += 1
+            except Exception as item_error:
+                db.session.rollback()
+                errors.append(f'第 {index} 条（{item.get("title")}）导入失败: {item_error}')
 
-        return success(message=f'成功导入 {len(content)} 条知识', data={'count': len(content)})
+        return success(
+            message=f'成功导入 {success_count} 条知识' + (f'，失败 {len(errors)} 条' if errors else ''),
+            data={
+                'count': success_count,
+                'success_count': success_count,
+                'fail_count': len(errors),
+                'errors': errors
+            }
+        )
 
     except Exception as e:
         db.session.rollback()

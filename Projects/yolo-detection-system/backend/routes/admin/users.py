@@ -1,7 +1,8 @@
 from datetime import datetime, date
 from flask import request
 from routes.admin import admin_bp
-from models import User, DetectionHistory, ChatHistory, db
+from models import (User, DetectionHistory, ChatHistory, Notification, KnowledgeFavorite,
+                    SamplePool, ShareLink, AdminLog, Knowledge, db)
 from utils.response import success, bad_request, not_found, error
 from middleware.auth_middleware import admin_required
 from utils.audit import log_user_action
@@ -164,7 +165,12 @@ def update_user_role(current_user, user_id):
 @admin_bp.route('/users/<int:user_id>', methods=['DELETE'])
 @admin_required
 def delete_user(current_user, user_id):
-    """删除用户（同时删除其检测历史、对话历史）"""
+    """删除用户及其全部关联数据
+
+    关联数据按外键依赖顺序清理：样本反馈（引用检测历史）→ 分享链接 →
+    检测历史 → 对话历史 → 站内通知 → 知识收藏 → 管理操作日志；
+    用户上传的知识与已审核样本的审核人改为置空，避免连带删除内容。
+    """
     user = User.query.get(user_id)
     if not user:
         return not_found('用户不存在')
@@ -174,8 +180,28 @@ def delete_user(current_user, user_id):
 
     deleted_username = user.username
     try:
-        deleted_detections = DetectionHistory.query.filter_by(user_id=user_id).delete()
-        deleted_chats = ChatHistory.query.filter_by(user_id=user_id).delete()
+        deleted_samples = SamplePool.query.filter_by(user_id=user_id) \
+            .delete(synchronize_session=False)
+        deleted_shares = ShareLink.query.filter_by(user_id=user_id) \
+            .delete(synchronize_session=False)
+        deleted_detections = DetectionHistory.query.filter_by(user_id=user_id) \
+            .delete(synchronize_session=False)
+        deleted_chats = ChatHistory.query.filter_by(user_id=user_id) \
+            .delete(synchronize_session=False)
+        deleted_notifications = Notification.query.filter_by(user_id=user_id) \
+            .delete(synchronize_session=False)
+        deleted_favorites = KnowledgeFavorite.query.filter_by(user_id=user_id) \
+            .delete(synchronize_session=False)
+        deleted_logs = AdminLog.query.filter_by(user_id=user_id) \
+            .delete(synchronize_session=False)
+
+        Knowledge.query.filter_by(uploader_id=user_id).update(
+            {'uploader_id': None}, synchronize_session=False
+        )
+        SamplePool.query.filter_by(reviewed_by=user_id).update(
+            {'reviewed_by': None}, synchronize_session=False
+        )
+
         db.session.delete(user)
         db.session.commit()
 
@@ -184,12 +210,20 @@ def delete_user(current_user, user_id):
             username=current_user.username,
             action='delete_user',
             target_user_id=user_id,
-            detail=f"删除用户 {deleted_username}，同时删除 {deleted_detections} 条检测记录和 {deleted_chats} 条对话记录"
+            detail=(f"删除用户 {deleted_username}，同时删除 {deleted_detections} 条检测记录、"
+                    f"{deleted_chats} 条对话记录、{deleted_notifications} 条通知、"
+                    f"{deleted_favorites} 条收藏、{deleted_samples} 条样本反馈、"
+                    f"{deleted_shares} 条分享链接和 {deleted_logs} 条操作日志")
         )
 
         return success(message='用户已删除', data={
             'deleted_detections': deleted_detections,
-            'deleted_chats': deleted_chats
+            'deleted_chats': deleted_chats,
+            'deleted_notifications': deleted_notifications,
+            'deleted_favorites': deleted_favorites,
+            'deleted_samples': deleted_samples,
+            'deleted_shares': deleted_shares,
+            'deleted_logs': deleted_logs
         })
     except Exception as e:
         db.session.rollback()
