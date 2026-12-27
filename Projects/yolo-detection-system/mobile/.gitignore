@@ -16,6 +16,7 @@ unpackage
 
 # Editor directories and files
 .idea
+.hbuilderx
 *.suo
 *.ntvs*
 *.njsproj
