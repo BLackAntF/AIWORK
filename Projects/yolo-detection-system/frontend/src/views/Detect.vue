@@ -710,19 +710,11 @@ async function handleDetect() {
       batchRows.value = res.list || []
       stopProgressSimulation()
       ElMessage.success(`批量检测完成：成功 ${res.success_count} 张，失败 ${res.failed_count} 张`)
-      const emailFailed = batchRows.value.some(item => ['failed', 'not_configured'].includes(item.email_notification))
-      if (emailFailed) ElMessage.warning('部分邮件通知发送失败，请检查 SMTP 配置')
     } else {
       const result = await detectImage(imageFiles.value[0].file, saveHistory.value, selectedModelId.value || null)
       detectionResult.value = result
       stopProgressSimulation()
-      if (['failed', 'not_configured'].includes(result.email_notification)) {
-        ElMessage.warning('检测已完成，但邮件通知发送失败')
-      } else if (result.email_notification === 'no_email') {
-        ElMessage.info('检测完成；账号未设置邮箱，未发送邮件通知')
-      } else {
-        ElMessage.success(result.email_notification === 'sent' ? '检测完成，邮件通知已发送' : '检测完成')
-      }
+      ElMessage.success('检测完成')
     }
   } catch (error) {
     stopProgressSimulation()

@@ -264,11 +264,7 @@ async function handleRedetect() {
 		const result = await redetectHistory(record.value.id)
 		if (!result?.id) throw new Error('未返回新记录')
 		uni.hideLoading()
-		const emailFailed = ['failed', 'not_configured'].includes(result.email_notification)
-		uni.showToast({
-			title: emailFailed ? '已生成新记录，邮件发送失败' : '已生成新记录',
-			icon: emailFailed ? 'none' : 'success'
-		})
+		uni.showToast({ title: '已生成新记录', icon: 'success' })
 		uni.redirectTo({ url: `/pages/history/detail?id=${result.id}` })
 	} catch (e) {
 		uni.hideLoading()

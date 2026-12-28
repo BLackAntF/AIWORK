@@ -529,11 +529,7 @@ async function handleRedetect() {
   try {
     const result = await redetectHistory(id)
     if (!result?.id) throw new Error('重新检测未返回新记录')
-    if (['failed', 'not_configured'].includes(result.email_notification)) {
-      ElMessage.warning('重新检测完成，但邮件通知发送失败')
-    } else {
-      ElMessage.success('重新检测完成，已生成新记录')
-    }
+    ElMessage.success('重新检测完成，已生成新记录')
     await router.push(`/history/${result.id}`)
   } finally {
     redetectLoading.value = false

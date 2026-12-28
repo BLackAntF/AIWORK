@@ -51,7 +51,6 @@ class TestConfig(Config):
     JWT_ACCESS_TOKEN_EXPIRES = 3600
     YOLO_USE_MOCK = True
     LLM_USE_MOCK = True
-    DETECTION_EMAIL_NOTIFICATIONS = False
     LOW_CONFIDENCE_THRESHOLD = 0.99  # mock 置信度 0.6~0.98，必然触发低置信度
     UPLOAD_FOLDER = os.path.join(_TMP_DIR, 'uploads')
     RESULT_FOLDER = os.path.join(_TMP_DIR, 'results')
@@ -152,8 +151,6 @@ def test_low_confidence(client, headers):
     check('原有字段保持兼容',
           data.get('success') is True and data.get('id') and 'detections' in data,
           f'data={list(data)[:8]}')
-    check('邮件默认关闭并返回明确状态', data.get('email_notification') == 'disabled',
-          f"email_notification={data.get('email_notification')}")
     history_id = data.get('id')
 
     with _APP.app_context():
@@ -373,72 +370,6 @@ def test_role_change_audit(client, headers):
           f'details={[log.detail for log in logs]}')
 
 
-def test_email_notification(history_id):
-    """SMTP 使用替身验证真实发送路径与失败状态，不访问外部邮件服务"""
-    from models import User
-    from services import notification_service
-
-    class FakeSMTP:
-        instance = None
-
-        def __init__(self, host, port, timeout):
-            self.host, self.port, self.timeout = host, port, timeout
-            self.tls_started = False
-            self.message = None
-            FakeSMTP.instance = self
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, exc_type, exc_value, traceback):
-            return False
-
-        def starttls(self):
-            self.tls_started = True
-
-        def login(self, username, password):
-            self.login_args = (username, password)
-
-        def send_message(self, message):
-            self.message = message
-
-    config_keys = ['DETECTION_EMAIL_NOTIFICATIONS', 'SMTP_HOST', 'SMTP_PORT',
-                   'SMTP_USERNAME', 'SMTP_PASSWORD', 'SMTP_FROM', 'SMTP_USE_TLS',
-                   'SMTP_USE_SSL', 'SMTP_TIMEOUT_SECONDS']
-    old_config = {key: _APP.config[key] for key in config_keys}
-    old_smtp = notification_service.smtplib.SMTP
-    old_deliver = notification_service._deliver_email
-    _APP.config.update(DETECTION_EMAIL_NOTIFICATIONS=True, SMTP_HOST='smtp.test',
-                       SMTP_PORT=587, SMTP_USERNAME='sender@test.com',
-                       SMTP_PASSWORD='test-only', SMTP_FROM='sender@test.com',
-                       SMTP_USE_TLS=True, SMTP_USE_SSL=False, SMTP_TIMEOUT_SECONDS=3)
-    try:
-        notification_service.smtplib.SMTP = FakeSMTP
-        with _APP.app_context():
-            admin = User.query.filter_by(username='admin').first()
-            status = notification_service.send_detection_completed_email(
-                admin.id, history_id, 'leaf.png', 2)
-        smtp = FakeSMTP.instance
-        check('SMTP 启用后真实执行 TLS、登录与发送',
-              status == 'sent' and smtp and smtp.tls_started
-              and smtp.message and smtp.message['To'] == 'admin@example.com',
-              f'status={status}')
-
-        def failed_delivery(recipient, subject, content):
-            raise OSError('smtp unavailable')
-
-        notification_service._deliver_email = failed_delivery
-        with _APP.app_context():
-            admin = User.query.filter_by(username='admin').first()
-            status = notification_service.send_detection_completed_email(
-                admin.id, history_id, 'leaf.png', 2)
-        check('SMTP 异常返回 failed 且不影响检测主流程', status == 'failed', f'status={status}')
-    finally:
-        notification_service.smtplib.SMTP = old_smtp
-        notification_service._deliver_email = old_deliver
-        _APP.config.update(old_config)
-
-
 def test_share(client, headers, history_id):
     """功能3：分享创建 / 公开访问 / 复用 / 无效与过期 token"""
     from models import ShareLink
@@ -585,7 +516,6 @@ def main():
     test_sample_feedback(client, headers, history_id)
     test_knowledge_sources(client, headers)
     test_role_change_audit(client, headers)
-    test_email_notification(history_id)
     test_share(client, headers, history_id)
     test_weather(client)
 

@@ -56,7 +56,7 @@ def _save_history(user_id: int, original_name: str, original_image_url: str,
         detect_result: yolo_service.detect_image 的返回值
 
     Returns:
-        tuple: (历史记录 ID, 邮件通知状态)
+        int: 历史记录 ID
     """
     history = DetectionHistory(
         user_id=user_id,
@@ -84,13 +84,7 @@ def _save_history(user_id: int, original_name: str, original_image_url: str,
         detection_count=detect_result['total_count']
     )
     db.session.commit()
-    email_status = notification_service.send_detection_completed_email(
-        user_id=user_id,
-        history_id=history.id,
-        filename=original_name,
-        detection_count=detect_result['total_count']
-    )
-    return history.id, email_status
+    return history.id
 
 
 def _get_low_confidence_threshold() -> float:
@@ -272,9 +266,8 @@ def _detect_one(file, user_id: int, save_history: bool, model_info=None,
         original_image_url = get_relative_url(save_path, static_dir)
 
         history_id = None
-        email_status = 'not_saved'
         if save_history:
-            history_id, email_status = _save_history(
+            history_id = _save_history(
                 user_id, original_name, original_image_url,
                 result_image_url, save_path, detect_result
             )
@@ -294,7 +287,6 @@ def _detect_one(file, user_id: int, save_history: bool, model_info=None,
             'class_summary': detect_result['class_summary'],
             'processing_time': detect_result['processing_time'],
             'model_version': detect_result['model_version'],
-            'email_notification': email_status,
             'success': True,
             'error': None
         }
