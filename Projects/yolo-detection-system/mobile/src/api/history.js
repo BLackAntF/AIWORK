@@ -5,7 +5,12 @@ import { request } from './request'
 
 /** 获取检测历史列表（分页） */
 export function getHistoryList(params) {
-  return request({ url: '/history', data: params })
+  const data = { ...(params || {}) }
+  // #ifdef MP
+  // 小程序不允许加载 HTTP 图片，列表缩略图改由后端内嵌 base64
+  data.embed_image = '1'
+  // #endif
+  return request({ url: '/history', data })
 }
 
 /** 获取当前用户检测统计（累计检测 / 检出病害 / 健康叶片） */

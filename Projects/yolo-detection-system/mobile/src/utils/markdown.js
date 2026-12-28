@@ -104,64 +104,126 @@ function isTableSeparator(line) {
 function renderBlock(block, restoreCode) {
   const trimmed = block.trim()
   if (!trimmed) return ''
-  const lines = trimmed.split('\n')
-
-  // 围栏代码占位符（提前抽取，原样返回）
-  const codeMatch = trimmed.match(/^%%MDBLOCK_(\d+)%%$/g)
-  if (codeMatch && /^%%MDBLOCK_\d+%%$/.test(trimmed)) {
+  if (/^%%MDBLOCK_\d+%%$/.test(trimmed)) {
     return restoreCode(trimmed)
   }
 
-  // 标题
-  const heading = lines[0].match(/^(#{1,6})\s+(.*)$/)
-  if (heading && lines.length === 1) {
-    const level = heading[1].length
-    const sizes = { 1: 20, 2: 18, 3: 16, 4: 15, 5: 14, 6: 14 }
-    return (
-      `<h${level} style="font-size:${sizes[level]}px;font-weight:700;color:#202A24;` +
-      `margin:10px 0 6px;line-height:1.5;">${renderInline(heading[2])}</h${level}>`
+  const lines = trimmed.split('\n')
+  const parts = []
+  let paragraph = []
+  let index = 0
+
+  const flushParagraph = () => {
+    if (paragraph.length === 0) return
+    const inline = paragraph.map((l) => renderInline(l.trim())).join('<br/>')
+    parts.push(
+      `<div style="margin:8px 0;font-size:14px;line-height:1.7;color:#202A24;word-break:break-all;">${inline}</div>`
     )
+    paragraph = []
   }
 
-  // 分隔线
-  if (/^\s*([-*_])\s*\1\s*\1+\s*$/.test(trimmed) && lines.length === 1) {
-    return '<hr style="border:none;border-top:1px solid #E7E2D9;margin:10px 0;" />'
+  while (index < lines.length) {
+    const line = lines[index]
+
+    // 空行：结束当前段落
+    if (!line.trim()) {
+      flushParagraph()
+      index++
+      continue
+    }
+
+    // 围栏代码占位符
+    if (/^%%MDBLOCK_\d+%%$/.test(line.trim())) {
+      flushParagraph()
+      parts.push(restoreCode(line.trim()))
+      index++
+      continue
+    }
+
+    // 标题
+    const heading = line.match(/^(#{1,6})\s+(.*)$/)
+    if (heading) {
+      flushParagraph()
+      const level = heading[1].length
+      const sizes = { 1: 20, 2: 18, 3: 16, 4: 15, 5: 14, 6: 14 }
+      parts.push(
+        `<h${level} style="font-size:${sizes[level]}px;font-weight:700;color:#202A24;` +
+        `margin:10px 0 6px;line-height:1.5;">${renderInline(heading[2])}</h${level}>`
+      )
+      index++
+      continue
+    }
+
+    // 分隔线
+    if (/^\s*([-*_])\s*\1\s*\1+\s*$/.test(line)) {
+      flushParagraph()
+      parts.push('<hr style="border:none;border-top:1px solid #E7E2D9;margin:10px 0;" />')
+      index++
+      continue
+    }
+
+    // 表格（标题行 + 分隔行 + 数据行）
+    if (line.includes('|') && index + 1 < lines.length && isTableSeparator(lines[index + 1])) {
+      flushParagraph()
+      let end = index + 2
+      while (end < lines.length && lines[end].trim() && lines[end].includes('|')) end++
+      parts.push(renderTable(lines.slice(index, end)))
+      index = end
+      continue
+    }
+
+    // 引用块（连续 > 开头行；文本已转义，故 marker 为 &gt;）
+    if (/^\s*(?:>|&gt;)/.test(line)) {
+      flushParagraph()
+      const quoteLines = []
+      while (index < lines.length && /^\s*(?:>|&gt;)/.test(lines[index])) {
+        quoteLines.push(lines[index].replace(/^\s*(?:>|&gt;)\s?/, ''))
+        index++
+      }
+      const quoteContent = quoteLines.map((l) => renderInline(l)).join('<br/>')
+      parts.push(
+        '<blockquote style="border-left:3px solid #C8442F;background-color:#F6F3EE;' +
+        'padding:8px 12px;margin:8px 0;color:#5B665F;font-size:14px;line-height:1.7;' +
+        `">${quoteContent}</blockquote>`
+      )
+      continue
+    }
+
+    // 无序列表
+    if (/^\s*[-*+]\s+/.test(line)) {
+      flushParagraph()
+      const items = []
+      while (index < lines.length && /^\s*[-*+]\s+/.test(lines[index])) {
+        items.push(
+          `<li style="margin:4px 0;line-height:1.7;">${renderInline(lines[index].replace(/^\s*[-*+]\s+/, ''))}</li>`
+        )
+        index++
+      }
+      parts.push(`<ul style="padding-left:18px;margin:8px 0;font-size:14px;color:#202A24;">${items.join('')}</ul>`)
+      continue
+    }
+
+    // 有序列表
+    if (/^\s*\d+\.\s+/.test(line)) {
+      flushParagraph()
+      const items = []
+      while (index < lines.length && /^\s*\d+\.\s+/.test(lines[index])) {
+        items.push(
+          `<li style="margin:4px 0;line-height:1.7;">${renderInline(lines[index].replace(/^\s*\d+\.\s+/, ''))}</li>`
+        )
+        index++
+      }
+      parts.push(`<ol style="padding-left:18px;margin:8px 0;font-size:14px;color:#202A24;">${items.join('')}</ol>`)
+      continue
+    }
+
+    // 普通段落行（段内单换行保留为 <br/>）
+    paragraph.push(line)
+    index++
   }
 
-  // 表格（标题行 + 分隔行 + 数据行）
-  if (lines.length >= 2 && isTableSeparator(lines[1]) && lines[0].includes('|')) {
-    return renderTable(lines)
-  }
-
-  // 引用块（连续 > 开头行）
-  if (lines.every((l) => /^\s*>/.test(l))) {
-    const quoteContent = lines.map((l) => renderInline(l.replace(/^\s*>\s?/, ''))).join('<br/>')
-    return (
-      '<blockquote style="border-left:3px solid #C8442F;background-color:#F6F3EE;' +
-      `padding:8px 12px;margin:8px 0;color:#5B665F;font-size:14px;line-height:1.7;` +
-      `">${quoteContent}</blockquote>`
-    )
-  }
-
-  // 无序列表
-  if (lines.every((l) => /^\s*[-*+]\s+/.test(l))) {
-    const items = lines
-      .map((l) => `<li style="margin:4px 0;line-height:1.7;">${renderInline(l.replace(/^\s*[-*+]\s+/, ''))}</li>`)
-      .join('')
-    return `<ul style="padding-left:18px;margin:8px 0;font-size:14px;color:#202A24;">${items}</ul>`
-  }
-
-  // 有序列表
-  if (lines.every((l) => /^\s*\d+\.\s+/.test(l))) {
-    const items = lines
-      .map((l) => `<li style="margin:4px 0;line-height:1.7;">${renderInline(l.replace(/^\s*\d+\.\s+/, ''))}</li>`)
-      .join('')
-    return `<ol style="padding-left:18px;margin:8px 0;font-size:14px;color:#202A24;">${items}</ol>`
-  }
-
-  // 普通段落（段内单换行转 <br/>）
-  const inline = lines.map((l) => renderInline(l.trim())).join('<br/>')
-  return `<div style="margin:8px 0;font-size:14px;line-height:1.7;color:#202A24;word-break:break-all;">${inline}</div>`
+  flushParagraph()
+  return parts.join('')
 }
 
 /**

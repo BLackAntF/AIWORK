@@ -202,7 +202,7 @@ def get_history_list(current_user):
         .all()
 
     return success(data={
-        'list': [item.to_dict(include_detail=False) for item in items],
+        'list': [_list_item(item) for item in items],
         'total': total,
         'page': page,
         'page_size': page_size
@@ -325,6 +325,56 @@ def _image_data_uri(url_path: Optional[str]) -> Optional[str]:
         payload = base64.b64encode(fp.read()).decode('ascii')
     mime, _ = mimetypes.guess_type(fs_path)
     return f'data:{mime or "image/jpeg"};base64,{payload}'
+
+
+def _thumb_data_uri(url_path: Optional[str], max_size: int = 240) -> Optional[str]:
+    """把静态目录内的图片降采样为缩略图 data URI
+
+    列表一次返回多条记录，直接内嵌原图会让响应膨胀到数 MB，
+    因此先压缩到 `max_size` 再转 base64。
+
+    Args:
+        url_path: 静态资源 URL（如 /static/results/x.jpg）
+        max_size: 缩略图最长边像素
+
+    Returns:
+        Optional[str]: data URI，路径非法、文件不存在或解码失败时为 None
+    """
+    if not url_path:
+        return None
+    static_dir = os.path.realpath(os.path.join(current_app.root_path, 'static'))
+    fs_path = url_to_fs_path(url_path, static_dir)
+    if not fs_path:
+        return None
+    fs_path = os.path.realpath(fs_path)
+    try:
+        if os.path.commonpath([static_dir, fs_path]) != static_dir:
+            return None
+    except ValueError:
+        return None
+    if not os.path.isfile(fs_path):
+        return None
+    try:
+        with PILImage.open(fs_path) as img:
+            thumb = img.convert('RGB')
+            thumb.thumbnail((max_size, max_size))
+            buffer = io.BytesIO()
+            thumb.save(buffer, format='JPEG', quality=70)
+    except Exception:  # noqa: BLE001 - 缩略图失败不应影响列表返回
+        return None
+    payload = base64.b64encode(buffer.getvalue()).decode('ascii')
+    return f'data:image/jpeg;base64,{payload}'
+
+
+def _list_item(item: DetectionHistory) -> dict:
+    """历史列表项序列化
+
+    `embed_image=1` 时内嵌缩略图 base64（微信小程序不允许加载 HTTP 图片）。
+    """
+    data = item.to_dict(include_detail=False)
+    if request.args.get('embed_image') == '1':
+        data['thumb_base64'] = _thumb_data_uri(item.result_path or item.original_path)
+    return data
 
 
 def _attach_disease_profiles(detections):

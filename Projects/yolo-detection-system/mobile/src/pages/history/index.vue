@@ -90,6 +90,8 @@ function onImageError(id) {
 }
 
 function getRecordImage(record) {
+	// 小程序由后端返回压缩后的 base64 缩略图（HTTP 图片会被微信拦截）
+	if (record.thumb_base64) return record.thumb_base64
 	const path = record.result_path || record.original_path
 	return path ? getFullUrl(path) : ''
 }
