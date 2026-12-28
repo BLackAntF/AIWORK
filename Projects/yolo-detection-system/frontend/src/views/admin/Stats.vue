@@ -202,7 +202,11 @@ async function fetchAllStats() {
       ))
     }
     if (knowledgeChart) {
-      knowledgeChart.setOption(getPieOptions(knowledgeStats.by_category || []))
+      // 后端返回的是 { 分类: 数量 } 映射，需要转成饼图数据
+      const distribution = knowledgeStats.category_distribution || {}
+      const pieData = Object.entries(distribution)
+        .map(([category, count]) => ({ category, count }))
+      knowledgeChart.setOption(getPieOptions(pieData))
     }
   } catch (e) {
     console.error('获取统计数据失败', e)

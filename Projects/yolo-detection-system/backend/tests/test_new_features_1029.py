@@ -498,6 +498,87 @@ def test_weather(client):
         weather_module.requests.get = original_get
 
 
+def test_weather_failure_modes(client):
+    """天气接口异常场景补测：缺参、越界、上游 5xx/超时/脏数据、失败不写缓存"""
+    import routes.weather as weather_module
+    original_get = weather_module.requests.get
+    weather_module._weather_cache.clear()
+
+    resp = client.get('/api/weather')
+    check('缺少 lat/lon 返回 bad_request',
+          resp.get_json().get('code') == 400, f'body={resp.get_data(as_text=True)}')
+
+    resp = client.get('/api/weather?lon=114.31')
+    check('缺少 lat 返回 bad_request',
+          resp.get_json().get('code') == 400, f'body={resp.get_data(as_text=True)}')
+
+    for query, label in (('lat=abc&lon=114', 'lat 非数字'),
+                         ('lat=30&lon=200', 'lon 越界'),
+                         ('lat=91&lon=114', 'lat 越界')):
+        resp = client.get(f'/api/weather?{query}')
+        check(f'{label} 返回 bad_request',
+              resp.get_json().get('code') == 400, f'body={resp.get_data(as_text=True)}')
+
+    class _Http500:
+        def raise_for_status(self):
+            raise requests.HTTPError('500 Server Error')
+
+        def json(self):
+            return {}
+
+    class _BadJson:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            raise ValueError('Expecting value: line 1 column 1')
+
+    def _timeout(url, params=None, timeout=None):
+        raise requests.Timeout('read timeout')
+
+    for patch, label in ((lambda url, params=None, timeout=None: _Http500(), '上游返回 5xx'),
+                         (lambda url, params=None, timeout=None: _BadJson(), '上游返回非 JSON'),
+                         (_timeout, '上游超时')):
+        weather_module.requests.get = patch
+        try:
+            resp = client.get('/api/weather?lat=11.11&lon=22.22')
+            body = resp.get_json()
+            check(f'{label} 降级为 server_error',
+                  body.get('code') == 500 and body.get('message') == '天气服务暂不可用',
+                  f'body={body}')
+        finally:
+            weather_module.requests.get = original_get
+
+    weather_module.requests.get = lambda url, params=None, timeout=None: _FakeResponse(
+        {'current': None, 'daily': {}})
+    try:
+        resp = client.get('/api/weather?lat=33.33&lon=44.44')
+        data = resp.get_json().get('data') or {}
+        check('上游字段残缺时不崩溃且返回空建议',
+              resp.get_json().get('code') == 0 and data.get('current')
+              and data.get('daily') == [] and 'suitable' in (data.get('advice') or {}),
+              f'data={data}')
+    finally:
+        weather_module.requests.get = original_get
+
+    # 失败请求不写入缓存：随后成功应能拿到新数据
+    weather_module._weather_cache.clear()
+    weather_module.requests.get = _timeout
+    try:
+        client.get('/api/weather?lat=55.55&lon=66.66')
+    finally:
+        weather_module.requests.get = original_get
+    weather_module.requests.get = lambda url, params=None, timeout=None: _FakeResponse(FAKE_WEATHER)
+    try:
+        resp = client.get('/api/weather?lat=55.55&lon=66.66')
+        check('失败请求不写缓存，恢复后立即返回真实数据',
+              resp.get_json().get('code') == 0
+              and (resp.get_json().get('data') or {}).get('current', {}).get('temperature') == 26.5,
+              resp.get_data(as_text=True))
+    finally:
+        weather_module.requests.get = original_get
+
+
 def main():
     global _APP
     _prepare_legacy_db()
@@ -518,6 +599,7 @@ def main():
     test_role_change_audit(client, headers)
     test_share(client, headers, history_id)
     test_weather(client)
+    test_weather_failure_modes(client)
 
     print(f'\n结果: {len(PASSED)} passed, {len(FAILED)} failed')
     return 1 if FAILED else 0
